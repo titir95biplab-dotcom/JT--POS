@@ -11,17 +11,20 @@
   "icons": [
     {
       "src": "logo.png",
-      "sizes": "192x192",
+      "sizes": "1563x1563",
       "type": "image/png",
       "purpose": "any"
     },
     {
       "src": "logo.png",
-      "sizes": "512x512",
+      "sizes": "1563x1563",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
   ],
-  "categories": ["business", "food"],
+  "categories": [
+    "business",
+    "food"
+  ],
   "prefer_related_applications": false
 }
