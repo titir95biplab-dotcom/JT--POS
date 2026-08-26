@@ -12,25 +12,51 @@ firebase.initializeApp({
     appId: "1:365172962139:web:eaad048f98d2af1ff8207e"
 });
 
+// Where a tapped notification should open this outlet's app.
+const APP_URL = "https://titir95biplab-dotcom.github.io/JT--POS/";
+
 // 2. Initialize Messaging
 const messaging = firebase.messaging();
 
 // 3. Background Message Handler
 messaging.onBackgroundMessage((payload) => {
   console.log('Received background message ', payload);
-  const notificationTitle = payload.notification.title;
+  const n = payload.notification || {};
+  const notificationTitle = n.title;
   const notificationOptions = {
-    body: payload.notification.body,
+    body: n.body,
     icon: '/logo.png',
-    image: payload.notification.image || null
+    badge: '/logo.png',
+    image: n.image || undefined,
+    // Same tag => a new broadcast replaces the previous one instead of stacking.
+    tag: 'jt-broadcast',
+    renotify: true,
+    // Where a tap should take the customer. fcmOptions.link from the Cloud
+    // Function lands here; APP_URL is the fallback.
+    data: { url: (payload.fcmOptions && payload.fcmOptions.link) || APP_URL }
   };
   self.registration.showNotification(notificationTitle, notificationOptions);
+});
+
+// Without this, tapping the notification does nothing. Focus an open tab if
+// there is one, otherwise open the app.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || APP_URL;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url.indexOf(APP_URL) === 0 && 'focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+    })
+  );
 });
 
 
 // ── PWA CACHING ──────────────────────────────────────────
 // Bump CACHE_NAME on every deploy so installed devices pick up the new build.
-const CACHE_NAME = 'jt-birati-pos-v62';
+const CACHE_NAME = 'jt-birati-pos-v63';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
