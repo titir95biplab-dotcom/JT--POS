@@ -56,12 +56,14 @@ self.addEventListener('notificationclick', (event) => {
 
 // ── PWA CACHING ──────────────────────────────────────────
 // Bump CACHE_NAME on every deploy so installed devices pick up the new build.
-const CACHE_NAME = 'jt-birati-pos-v67';
+const CACHE_NAME = 'jt-birati-pos-v68';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
-  './logo.png'
+  './logo.png',
+  './logo-192.png',
+  './logo-512.png'
 ];
 
 self.addEventListener('install', (event) => {
