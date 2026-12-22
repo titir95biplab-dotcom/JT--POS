@@ -56,19 +56,22 @@ self.addEventListener('notificationclick', (event) => {
 
 // ── PWA CACHING ──────────────────────────────────────────
 // Bump CACHE_NAME on every deploy so installed devices pick up the new build.
-const CACHE_NAME = 'jt-birati-pos-v81';
+const CACHE_NAME = 'jt-birati-pos-v82';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
   './logo.png',
   './logo-192.png',
-  './logo-512.png'
+  './logo-512.png',
+  // the opening animation, login and customer app: on the phone already, so the app opens at once
+  './cv2/boot.css', './cv2/boot.js', './cv2/cv2.css', './cv2/cv2.js', './cv2/rider.js', './cv2/delivery.js',
+  './cv2/ai/cats/stk_burger.webp', './cv2/ai/cats/stk_juice.webp', './cv2/ai/cats/stk_pizza.webp', './cv2/ai/cats/stk_momo.webp'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE.map((u) => new Request(u, { cache: 'reload' }))))
   );
   self.skipWaiting();
 });
