@@ -310,6 +310,7 @@ async function trackUserActivity(phone) {
 .kot-item-row { display: flex; gap: 5px; margin-bottom: 2px; }
 .kot-footer { text-align: center; font-size: 0.8rem; margin-top: 5px; }
     </style>
+    <link rel="stylesheet" href="cv2/cv2.css">
 </head>
 <body>
 
@@ -402,7 +403,18 @@ async function trackUserActivity(phone) {
 <button class="btn btn-secondary tab-btn" onclick="switchAdminTab('inventory')" id="btn-adm-inventory">🏪 Inventory</button>
 <button class="btn btn-secondary tab-btn" onclick="switchAdminTab('cash')" id="btn-adm-cash">💰 Cash</button>
 <button class="btn btn-secondary tab-btn" onclick="switchAdminTab('audit')" id="btn-adm-audit">🧾 Audit</button>
+<button class="btn btn-secondary tab-btn" onclick="switchAdminTab('delivery')" id="btn-adm-delivery" style="position: relative;">🛵 Deliveries<span id="jtdBadgeAdm" class="jtd-badge" style="display:none"></span></button>
+<button class="btn btn-secondary tab-btn" onclick="switchAdminTab('studio')" id="btn-adm-studio">🎨 Customer App</button>
             </div>
+
+<div id="adm-view-delivery" class="hidden">
+    <h3 style="margin:4px 0 12px;">🛵 Today's delivery orders</h3>
+    <div id="admDeliveryList"></div>
+</div>
+
+<div id="adm-view-studio" class="hidden">
+    <iframe id="studioFrame" title="Customer App Studio" style="width:100%; height:calc(100vh - 150px); min-height:600px; border:0; border-radius:14px; background:#f6f3ef;"></iframe>
+</div>
 
 <div id="adm-view-notify" class="hidden">
     <div class="card">
@@ -1070,6 +1082,7 @@ async function trackUserActivity(phone) {
         <span id="badgeIncoming" class="hidden" style="background:red; border-radius:50%; width:10px; height:10px; display:inline-block; position:absolute; top:5px; right:5px; border:1px solid white;"></span>
     </button>
     
+    <button class="btn btn-secondary tab-btn" onclick="switchOutletTab('delivery')" id="tab-delivery" title="Deliveries" style="position: relative;">🛵<span id="jtdBadgePos" class="jtd-badge" style="display:none"></span></button>
     <button class="btn btn-secondary tab-btn" onclick="switchOutletTab('current')" id="tab-current" title="Current">⏳</button>
     <button class="btn btn-secondary tab-btn" onclick="switchOutletTab('completed')" id="tab-completed" title="Completed">✅</button>
     <button class="btn btn-secondary tab-btn" onclick="switchOutletTab('stock')" id="tab-stock" title="Stock">📦</button>
@@ -1129,6 +1142,11 @@ async function trackUserActivity(phone) {
 
             <div id="view-incoming" class="hidden">
                 <div id="incomingOrdersList"></div>
+            </div>
+
+            <div id="view-delivery" class="hidden">
+                <h3 style="margin:4px 0 12px;">🛵 Delivery orders</h3>
+                <div id="deliveryTrackerList"></div>
             </div>
 
             <div id="view-current" class="hidden">
@@ -1710,6 +1728,14 @@ async function sendDeliveryToOutletWhatsApp(items, total, phone, name) {
     const storeName = (STATE.storeSettings && STATE.storeSettings.name) || 'Juice Therapy Birati';
 
     let locLine = '\n📍 Location: (please tap 📎 → Location to share)';
+    // Location the customer pinned on the map in the new customer app (cv2) wins over raw GPS.
+    let _pl = STATE.custDeliveryLoc || null;
+    if (!_pl && STATE.role === 'customer') { try { _pl = JSON.parse(localStorage.getItem('jt_cv2_loc') || 'null'); } catch (e) {} }
+    if (_pl && typeof _pl.lat === 'number') {
+        locLine = `\n📍 Delivery location: https://maps.google.com/?q=${_pl.lat},${_pl.lng}`;
+        if (_pl.house) locLine += `\n🏠 ${_pl.house}`;
+        if (_pl.addr) locLine += `\n🗺️ ${_pl.addr}`;
+    } else
     try {
         const pos = await new Promise((resolve, reject) => {
             if (!navigator.geolocation) return reject('no geo');
@@ -3104,6 +3130,7 @@ onMessage(messaging, (payload) => {
         function showPanel(panelId) {
             ['loginScreen', 'adminPanel', 'outletPanel', 'customerPanel'].forEach(id => document.getElementById(id).classList.add('hidden'));
             document.getElementById(panelId).classList.remove('hidden');
+            if (panelId === 'adminPanel' && window.JTDelivery) window.JTDelivery.listen('admDeliveryList');
         }
 
         // ── OUTLET POS LOCATION GATE (staff outlet only; admin & customer NOT gated) ──
@@ -3427,9 +3454,11 @@ async function restoreCustomerSession(phone) {
     requestNotificationPermission();
 
     showPanel('customerPanel');
+    if (window.cv2) window.cv2.start(); // modern customer UI (cv2/cv2.js)
         }
 
         function logout() {
+    if (window.cv2) window.cv2.stop();
     // 1. CLEAR CUSTOMER SESSION
     localStorage.removeItem('mh_cust_phone');
     
@@ -3442,7 +3471,7 @@ async function restoreCustomerSession(phone) {
 
         // --- ADMIN SETTINGS & TABS ---
         function switchAdminTab(tab) {
-            ['dashboard', 'menu', 'orders', 'settings', 'notify', 'inventory', 'cash', 'audit'].forEach(t => {
+            ['dashboard', 'menu', 'orders', 'settings', 'notify', 'inventory', 'cash', 'audit', 'delivery', 'studio'].forEach(t => {
                 const btn = document.getElementById(`btn-adm-${t}`);
                 const view = document.getElementById(`adm-view-${t}`);
                 if(btn) btn.classList.remove('active');
@@ -3454,6 +3483,9 @@ async function restoreCustomerSession(phone) {
     
     if(activeBtn) activeBtn.classList.add('active');
     if(activeView) activeView.classList.remove('hidden');
+
+    // Customer App Studio (photos / banners for the customer app) — loaded on first open
+    if (tab === 'studio') { const f = document.getElementById('studioFrame'); if (f && !f.getAttribute('src')) f.setAttribute('src', 'studio.html?embed=1'); }
 
     // --- UPDATED LOGIC HERE ---
     if(tab === 'orders') {
@@ -5064,7 +5096,7 @@ function removeEditCoupon() {
         function switchOutletTab(tab) {
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.getElementById(`tab-${tab}`).classList.add('active');
-            ['view-pos', 'view-incoming', 'view-current', 'view-completed', 'view-stock', 'view-management'].forEach(v => document.getElementById(v).classList.add('hidden'));
+            ['view-pos', 'view-incoming', 'view-delivery', 'view-current', 'view-completed', 'view-stock', 'view-management'].forEach(v => document.getElementById(v).classList.add('hidden'));
             document.getElementById(`view-${tab}`).classList.remove('hidden');
             if(tab === 'stock') loadStockView();
             if(tab === 'management') loadManagementData();
@@ -5159,7 +5191,7 @@ function filterMenu(text) {
             const targetCart = STATE.role === 'customer' ? STATE.custCart : STATE.cart;
             const existing = targetCart.find(c => c.id === itemId);
             if(existing) existing.qty++;
-            else targetCart.push({ ...item, qty: 1, parcelQty: 0 });
+            else { const { images, ...base } = item; targetCart.push({ ...base, qty: 1, parcelQty: 0 }); } // photos stay on the menu doc, not in orders
             renderActiveCart();
         }
 
@@ -5592,7 +5624,7 @@ function filterMenu(text) {
             }
 
             try {
-                await addDoc(collection(window.db, 'orders'), {
+                const _orderDoc = {
                 items: itemsSnapshot, 
                 phone: phone, 
                 customerName: custName,
@@ -5613,7 +5645,16 @@ function filterMenu(text) {
                 // Delivery orders never redeem.
                 requestedRedeem: (orderType === 'delivery') ? 0 : Math.max(0, parseInt(requestedRedeem) || 0),
                 staffName: staffName    // operational staff who took the order
-                });
+                };
+                // App delivery orders carry the map pin the customer chose (cv2), so the outlet can forward it.
+                const _loc = (source === 'customer' && orderType === 'delivery' && STATE.custDeliveryLoc) ? STATE.custDeliveryLoc : null;
+                if (_loc) _orderDoc.deliveryLoc = _loc;
+                try { await addDoc(collection(window.db, 'orders'), _orderDoc); }
+                catch (e1) {
+                    if (!_orderDoc.deliveryLoc) throw e1;
+                    delete _orderDoc.deliveryLoc; // never lose an order over the extra field
+                    await addDoc(collection(window.db, 'orders'), _orderDoc);
+                }
             } catch(e) {
                 if (stockBlocked) {
                     await releaseIngredientStock(itemsSnapshot, 'reserved-v2')
@@ -5748,6 +5789,7 @@ function filterMenu(text) {
         });
 
         STATE.orders = orders;
+        if (window.JTDelivery) window.JTDelivery.feed(orders, 'deliveryTrackerList'); // 🛵 delivery tracker tab
         
         // Filter 1: Incoming Requests
         const requested = orders.filter(o => o.status === 'requested');
@@ -8624,5 +8666,8 @@ async function loadActiveUsersReport() {
     </p>
 </div>
 
+<script>window.CV2_OUTLET = { deliveryTime: '12:30 PM - 9:30 PM' };</script>
+<script src="cv2/cv2.js" defer></script>
+<script src="cv2/delivery.js" defer></script>
 </body>
 </html>
